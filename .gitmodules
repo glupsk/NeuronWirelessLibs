@@ -18,7 +18,7 @@
 [submodule "NeuronLedLibrary"]
 	path = NeuronLedLibrary
 	url = https://github.com/glupsk/NeuronLedLibrary.git
-	branch = sonsei-v1.2.0-glupsk
+	branch = ledlive
 [submodule "kaleidoscope_adapter"]
 	path = kaleidoscope_adapter
 	url = https://github.com/glupsk/kaleidoscope_adapter.git
