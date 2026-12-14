@@ -58,4 +58,8 @@ class SpiPort
 };
 
 
+/* Packets waiting in the tx FIFOs of all SPI slave ports. The FIFOs drop packets when full, so
+   modules that can send faster than the keyscanner takes them (e.g. live LEDs) use this to wait. */
+extern "C" uint16_t spiport_tx_pending( void );
+
 #endif //SPICOMUNICATIONS_H_
