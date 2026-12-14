@@ -252,11 +252,21 @@ _EXIT:
     return;
 }
 
+/* Packets put into one link message. The link message holds up to SPILS_MESSAGE_SIZE_MAX bytes (4
+   packets), and the keyscanner fetches one message per poll, about every 100 ms when it has no keys
+   to report. Sending one packet per message made a 3-packet LED update take 3 polls. Set to 1 for
+   the old behaviour. */
+#define SPI_SLAVE_PACKETS_PER_MESSAGE   ( SPILS_MESSAGE_SIZE_MAX / sizeof( Communications_protocol::Packet ) )
+
 void Spi_slave::data_out_process( void )
 {
     result_t result = RESULT_ERR;
-    Communications_protocol::Packet spi_packet;
+    Communications_protocol::Packet spi_packets[ SPI_SLAVE_PACKETS_PER_MESSAGE ];
+    uint8_t packet_cnt = 0;
+    uint8_t i;
     size_t data_out_len;
+
+    static_assert( sizeof( Communications_protocol::Packet ) == sizeof( spi_packets[0].buf ), "Packet has padding" );
 
     /* Check if the send process is still running or the TX fifo is empty */
     if( spils_data_out_sending == true || spi_tx_fifo.is_empty( ) == true )
@@ -264,18 +274,27 @@ void Spi_slave::data_out_process( void )
         return;
     }
 
-    /* Get packet from the Tx fifo */
-    data_out_len = spi_tx_fifo.get( &spi_packet );
-    ASSERT_DYGMA( data_out_len == sizeof( spi_packet ), "Failure: Empty Packet received from FIFO" );
+    /* Get as many packets from the Tx fifo as one message holds */
+    while( packet_cnt < SPI_SLAVE_PACKETS_PER_MESSAGE && spi_tx_fifo.is_empty() == false )
+    {
+        data_out_len = spi_tx_fifo.get( &spi_packets[ packet_cnt ] );
+        ASSERT_DYGMA( data_out_len == sizeof( spi_packets[ packet_cnt ] ), "Failure: Empty Packet received from FIFO" );
+        packet_cnt++;
+    }
 
-    spi_packet.header.has_more_packets = ( spi_tx_fifo.is_empty() == true ) ? false : true;
-    
-    spi_packet.header.crc = 0;
-    spi_packet.header.crc = crc8( spi_packet.buf, sizeof(Communications_protocol::Header) + spi_packet.header.size );
+    for( i = 0; i < packet_cnt; i++ )
+    {
+        Communications_protocol::Packet * p_packet = &spi_packets[ i ];
+
+        p_packet->header.has_more_packets = ( i + 1 < packet_cnt || spi_tx_fifo.is_empty() == false ) ? true : false;
+
+        p_packet->header.crc = 0;
+        p_packet->header.crc = crc8( p_packet->buf, sizeof(Communications_protocol::Header) + p_packet->header.size );
+    }
 
     /* This is for the possible hazard handling. The receive end callback might theoretically come before the end of the function */
     spils_data_out_sending = true;
-    result = spils_data_send( p_spils, spi_packet.buf, sizeof( spi_packet.buf ) );
+    result = spils_data_send( p_spils, spi_packets[0].buf, packet_cnt * sizeof( Communications_protocol::Packet ) );
     ASSERT_DYGMA( result == RESULT_OK, "Failure: spils_data_send failed" );
     EXIT_IF_NOK( result );
 
