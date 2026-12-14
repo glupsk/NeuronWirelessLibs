@@ -70,6 +70,23 @@ Spi_slave spi2_slave(2,                /* Chip SPI port used */
 #endif
 
 
+uint16_t spiport_tx_pending( void )
+{
+    uint16_t pending = 0;
+
+#if BSP_SPI_PORT_SPI0
+    pending += spi0_slave.tx_fifo->get_num_items();
+#endif
+#if BSP_SPI_PORT_SPI1
+    pending += spi1_slave.tx_fifo->get_num_items();
+#endif
+#if BSP_SPI_PORT_SPI2
+    pending += spi2_slave.tx_fifo->get_num_items();
+#endif
+
+    return pending;
+}
+
 SpiPort::SpiPort(uint8_t _spi_port_used)
   : spi_port_used(_spi_port_used) {
 #if BSP_SPI_PORT_SPI0
